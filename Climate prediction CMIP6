@@ -1,0 +1,223 @@
+from matplotlib import pyplot as plt
+import pandas as pd
+import xarray as xr
+import gcsfs
+import datetime
+import os
+
+df = pd.read_csv('https://storage.googleapis.com/cmip6/cmip6-zarr-consolidated-stores.csv')
+df.head()
+
+len(df)
+
+df_ssp585 = df.query("activity_id=='ScenarioMIP' & table_id == 'Amon' & " +\
+    "variable_id == 'tas' & experiment_id == 'ssp585' & member_id == 'r1i1p1f1'")
+print('Length of df_ssp585:', len(df_ssp585))
+df_ssp585.head(3)
+
+df_historical = df.query("activity_id == 'CMIP' & table_id == 'Amon' & " +\
+    "variable_id == 'tas' & experiment_id == 'historical' & member_id == 'r1i1p1f1'")
+print('Length of df_historical:', len(df_historical))
+df_historical.head(3)
+
+model = 'GFDL-CM4'
+zstore_hist = df_historical.query(f"source_id == '{model}'").zstore.values[0]
+zstore_ssp585 = df_ssp585.query(f"source_id == '{model}'").zstore.values[0]
+gcs = gcsfs.GCSFileSystem(token='anon')
+
+mapper = gcs.get_mapper(zstore_hist)
+ds_hist = xr.open_zarr(mapper, consolidated = True)
+mapper = gcs.get_mapper(zstore_ssp585)
+ds_ssp585 = xr.open_zarr(mapper, consolidated = True)
+
+ds_hist
+
+print('hist date range  :', ds_hist.time[0].values, ' , ', ds_hist.time[-1].values)
+print('ssp585 date range:', ds_ssp585.time[0].values, ' , ', ds_ssp585.time[-1].values)
+
+start_time = pd.to_datetime(datetime.date(1850,1,15)) # I chose 15 for all dates to make it easier.
+time_new_hist = [start_time + pd.DateOffset(months = x) for x in range(len(ds_hist.time))]
+
+start_time = pd.to_datetime(datetime.date(2015,1,15))
+time_new_ssp585 = [start_time + pd.DateOffset(months = x) for x in range(len(ds_ssp585.time))]
+
+ds_hist = ds_hist.assign_coords(time = time_new_hist)
+ds_ssp585 = ds_ssp585.assign_coords(time = time_new_ssp585)
+start_date = pd.to_datetime(datetime.date(1948,1,1))
+end_date = pd.to_datetime(datetime.date(2010,12,31))
+ds_hist_sel = ds_hist.isel(time=(ds_hist.time >= start_date) & (ds_hist.time <= end_date))
+
+start_date = pd.to_datetime(datetime.date(2025,1,1))
+end_date = pd.to_datetime(datetime.date(2075,12,31))
+ds_ssp585_sel = ds_ssp585.isel(time=(ds_ssp585.time >= start_date) & (ds_ssp585.time <= end_date))
+
+ds_hist_sel.load()
+ds_ssp585_sel.load()
+
+tas_avg_hist = ds_hist_sel.groupby('time.month').mean()
+tas_avg_ssp585 = ds_ssp585_sel.groupby('time.month').mean()
+
+tas_50yr_diff = tas_avg_ssp585 - tas_avg_hist
+
+tas_50yr_diff.tas.plot(col = 'month', col_wrap = 6, vmax = 10, vmin = 0, cmap = 'hot_r')
+
+tas_50yr_diff.mean('month').tas.plot(figsize=[8,5], cmap = 'hot_r',
+                                     vmin = 0, vmax = 10)
+plt.title('Mean temperature change: 2025-2075 vs. 1948-2010')
+plt.tight_layout()
+
+plt.figure(figsize=(3, 4), dpi=600)
+
+mean_temp_change_avg_hist = ds_hist_sel.groupby('time.month').mean()
+mean_temp_change_avg_ssp585 = ds_ssp585_sel.groupby('time.month').mean()
+mean_temp_change_50yr_diff = mean_temp_change_avg_ssp585 - mean_temp_change_avg_hist
+
+mean_temp_change_50yr_diff.tas.plot(col='month', col_wrap=6, vmax=10, vmin=0, cmap='hot_r')
+
+# Save the figure for Mean Temperature Change
+plt.savefig('Mean temperature change: 2025-2075 vs. 1948-2010.tif', dpi=600, bbox_inches='tight', format='tiff')
+
+# Download the saved figure (assuming you are using Google Colab)
+from google.colab import files
+files.download('Mean temperature change: 2025-2075 vs. 1948-2010.tif')
+
+# Display the plot
+plt.show()
+
+# And here's the ensemble mean plot:
+tas_50yr_diff.mean('month').tas.plot(figsize=[8,5], cmap = 'hot_r',
+                                    vmin = 0, vmax = 5)
+plt.title('Mean temperature change: 2025-2075 vs. 1948-2010')
+plt.xlim([30,40])
+plt.ylim([5,50])
+plt.tight_layout()
+
+# And here's the ensemble mean plot:
+tas_50yr_diff_mean = tas_50yr_diff.mean('month').tas
+tas_50yr_diff_mean.plot(figsize=[6,8], cmap='hot_r', vmin=0, vmax=5)
+plt.xlim([30,40])
+plt.ylim([5,50])
+plt.tight_layout()
+
+# Save the figure for the ensemble mean plot
+plt.savefig('Mean temperature change_ensemble_mean.tif', dpi=600, bbox_inches='tight', format='tiff')
+
+# Download the saved figure (assuming you are using Google Colab)
+from google.colab import files
+files.download('Mean temperature change_ensemble_mean.tif')
+
+# Display the plot
+plt.show()
+
+left = 30
+right = 40
+bottom = 5
+top = 50
+
+# Select data based on the given location
+tas_50yr_diff_subset = tas_50yr_diff.sel(lat=slice(bottom, top), lon=slice(left, right))
+
+# Plotting the temperature difference for each month
+tas_50yr_diff_subset.temp.plot(col='month', col_wrap=6, vmax=5, vmin=0, cmap='hot_r')
+
+# Specify the region of interest
+left = 30
+right = 40
+bottom = 5
+top = 50
+
+# Select data based on the given location
+tas_50yr_diff_subset = tas_50yr_diff.sel(lat=slice(bottom, top), lon=slice(left, right))
+
+# Plotting the temperature difference for each month
+tas_50yr_diff_subset_plot = tas_50yr_diff_subset.tas.plot(col='month', col_wrap=6, vmax=5, vmin=0, cmap='hot_r')
+
+# Save the figure for the subsetted temperature difference plot
+plt.savefig('Subsetted temperature difference plot.tif', dpi=600, bbox_inches='tight', format='tiff')
+
+# Download the saved figure (assuming you are using Google Colab)
+from google.colab import files
+files.download('Subsetted temperature difference plot.tif')
+
+# Display the plot
+plt.show()
+
+tas_avg_hist_yr = tas_avg_hist.mean('month')
+tas_change_yr = ds_ssp585_sel.groupby('time.year').mean('time')
+tas_change_yr = tas_change_yr - tas_avg_hist_yr
+
+tas_change_yr_rolling5 = tas_change_yr.rolling(year=5,center=True).mean().dropna('year').tas
+# Make a directory to save all the figures there:
+if not os.path.exists('./Figures_ssp585/'):
+    os.makedirs('./Figures_ssp585/')
+
+for i in range(len(tas_change_yr_rolling5)):
+    dataplot = tas_change_yr_rolling5[i,:,:]
+    # Convert 0:360 to -180:180 :
+    dataplot = dataplot.assign_coords(lon = dataplot.lon - (dataplot.lon > 180)*360)
+    dataplot = dataplot.sortby('lon', ascending=True)
+
+    fig = plt.figure(figsize=[9,5], facecolor='w')
+    # Adjust plot area (I find these by try and error until I get what I want)
+    plt.subplots_adjust(left=0.075, right=0.895, bottom=0.1, top=0.93)
+    plt.pcolormesh(dataplot.lon, dataplot.lat, dataplot, cmap='plasma', vmin=0, vmax=12)
+    plt.title(f'Near-surface air temperature change: {model} ssp585, {dataplot.year.values} vs. 1948-2010',
+              fontsize = 14)
+    plt.ylabel('Latitude', fontsize = 12)
+    plt.xlabel('Longitude', fontsize = 12)
+    # Add colorbar:
+    cax = fig.add_axes([0.91, 0.12, 0.02, 0.8])
+    cb = plt.colorbar(cax=cax, orientation='vertical', extend = 'max')
+    cb.ax.tick_params(labelsize=11)
+    cb.set_label(label='Temperature Change (°C)', color = 'k', size=13)
+    # Save and close figure:
+    plt.savefig(f'./Figures_ssp585/Fig_tasChange_{dataplot.year.values}.png',
+                format = 'png', dpi=200)
+    plt.close()
+
+import cv2
+import glob
+
+files = glob.glob(f'./Figures_ssp585/Fig_tasChange*.png')
+files.sort()
+
+img_array = []
+for filename in files:
+    img = cv2.imread(filename)
+    height, width, layers = img.shape
+    size = (width,height)
+    img_array.append(img)
+fps = 4
+out = cv2.VideoWriter(f'Vid_tasChange_ssp585.mp4',cv2.VideoWriter_fourcc(*'MP4V'), 4, size)
+for i in range(len(img_array)):
+    out.write(img_array[i])
+out.release()
+
+left = 30
+right = 40
+bottom = 5
+top = 10
+
+tas_NW_yr_hist = ds_hist_sel.isel(lat = (ds_hist_sel.lat>=bottom) & (ds_hist_sel.lat<=top),
+                   lon = (ds_hist_sel.lon>=left) & (ds_hist_sel.lon<=right),
+                   ).mean(['lat','lon']).drop(['bnds', 'height', 'time_bnds'])
+tas_NW_yr_ssp585 = ds_ssp585_sel.isel(lat = (ds_ssp585_sel.lat>=bottom) & (ds_ssp585_sel.lat<=top),
+                   lon = (ds_ssp585_sel.lon>=left) & (ds_ssp585_sel.lon<=right),
+                   ).mean(['lat','lon']).drop(['bnds', 'height', 'time_bnds'])
+
+plt.figure(figsize=[8,6],)
+(tas_NW_yr_hist.groupby('time.year').mean().tas-273.15).plot(
+    label='historical', color='b', linewidth=2)
+(tas_NW_yr_ssp585.groupby('time.year').mean().tas-273.15).plot(
+    label='ssp585', color='r', linewidth=2)
+plt.grid()
+plt.xlim([1948,2075])
+plt.legend(fontsize=13)
+plt.xticks(fontsize=12)
+plt.yticks(fontsize=13)
+plt.ylabel('Average Annual Temperature (°C)', fontsize=13, fontweight='bold')
+plt.xlabel('Year', fontsize=13, fontweight='bold')
+plt.title(f'Average Annual temperature in the Upper Awash: {model} ssp585',
+          fontsize=15)
+
+plt.tight_layout()
