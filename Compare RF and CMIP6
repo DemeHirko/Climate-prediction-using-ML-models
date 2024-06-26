@@ -1,0 +1,53 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from google.colab import files  # Assuming you are using Google Colab
+
+# Assuming Temperature_data is your DataFrame
+# Replace column names as needed based on your actual data
+Temperature_data = pd.read_csv('All temperature data.csv', encoding='latin-1')  # Read the temperature data
+
+# Your customization parameters
+tick_gap_x = 30  # Set the tick interval for the x-axis
+tick_gap_y = 2  # Set the tick interval for the y-axis
+linewidth = 0.5
+
+import matplotlib.pyplot as plt
+
+# Set default font size for the entire plot
+plt.rc('font', size=8)
+
+# Create the figure with the specified size
+plt.figure(figsize=(3, 4))
+
+# Temperature plots with lines instead of markers and standard colors
+plt.plot(Temperature_data['Year'], Temperature_data['CMIP6_historical_temperature'], label='CMIP6', linestyle='-', color='blue')
+plt.plot(Temperature_data['Year'], Temperature_data['CMIP6_ssp585_temperature'], label='SSP585', linestyle='-', color='orange')
+plt.plot(Temperature_data['Year'], Temperature_data['Princeton_historical_temperature'], label='PH', linestyle='-', color='green')
+plt.plot(Temperature_data['Year'], Temperature_data['Princeton_temperature_Random_Forests_Future'], label='PF', linestyle='-', color='red')
+plt.plot(Temperature_data['Year'], Temperature_data['Observed_historical_temperature'], label='OH', linestyle='-', color='purple')
+plt.plot(Temperature_data['Year'], Temperature_data['Observed_Temperature_Random_Forests_Future'], label='OF', linestyle='-', color='brown')
+
+# Additional plot customization with font size
+plt.xlabel('Year', size=10)
+plt.ylabel('Temperature (°C)', size=10)
+plt.grid(False)
+
+# Add legend with font size
+plt.legend(fontsize=6)
+
+# Set custom tick locations and labels for the x-axis and y-axis
+x_ticks = np.arange(min(Temperature_data['Year']), max(Temperature_data['Year']) + tick_gap_x, tick_gap_x)
+plt.xticks(x_ticks)
+
+y_ticks = np.arange(14, max(Temperature_data[['CMIP6_historical_temperature', 'CMIP6_ssp585_temperature', 'Princeton_historical_temperature', 'Princeton_temperature_Random_Forests_Future', 'Observed_historical_temperature', 'Observed_Temperature_Random_Forests_Future']].max()) + tick_gap_y, tick_gap_y)
+plt.yticks(y_ticks)
+
+# Save the figure
+plt.savefig('Temperature.tif', dpi=600, bbox_inches='tight', format='tiff')
+
+# Download the saved figure (assuming you are using Google Colab)
+files.download('Temperature.tif')
+
+# Display the plot
+plt.show()
